@@ -1,0 +1,325 @@
+name: End-to-end
+
+# Runs the real actions in this repository against a Google Drive folder that is kept only for tests.
+#
+# It runs on pull requests. Once this file is on the default branch, it can also be started by hand from the
+# Actions tab. It skips itself until two repository secrets exist:
+#   E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON  the JSON key of a service account used only for tests
+#   E2E_GOOGLE_DRIVE_FOLDER_ID                   the ID of a Drive folder shared with that account, used only for tests
+#
+# The account must be allowed to move files to the trash. Give it access to the test folder and nothing else.
+# Pull requests from forks and from Dependabot cannot read the secrets, so the test is skipped for them.
+#
+# Every run works inside its own subfolder and moves that subfolder to the trash when it ends.
+# Four steps are meant to fail, and show as failed in the run. The "Check" steps after them decide the result.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUN_FOLDER: e2e-run-${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  prerequisites:
+    name: Check for the test secrets
+    runs-on: ubuntu-latest
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      - name: Check that the test secrets are set
+        id: check
+        env:
+          CREDENTIALS: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          FOLDER_ID: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+        run: |
+          if [ -n "$CREDENTIALS" ] && [ -n "$FOLDER_ID" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::End-to-end test skipped: the secrets E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON and E2E_GOOGLE_DRIVE_FOLDER_ID are not available to this run."
+          fi
+
+  e2e:
+    name: End-to-end
+    needs: prerequisites
+    if: needs.prerequisites.outputs.available == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      # create-folder
+
+      - name: Create the folder for this run
+        id: folder
+        uses: ./create-folder
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          folder-path: ${{ env.RUN_FOLDER }}
+
+      - name: Create the same folder again
+        id: folderAgain
+        uses: ./create-folder
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          folder-path: ${{ env.RUN_FOLDER }}
+
+      - name: Create a folder for the cache inside it
+        id: cacheFolder
+        uses: ./create-folder
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          folder-path: ${{ env.RUN_FOLDER }}/cache
+
+      - name: Check the folders
+        env:
+          FOLDER: ${{ steps.folder.outputs.folder-id }}
+          FOLDER_AGAIN: ${{ steps.folderAgain.outputs.folder-id }}
+          CACHE_FOLDER: ${{ steps.cacheFolder.outputs.folder-id }}
+        run: |
+          test -n "$FOLDER"
+          test "$FOLDER_AGAIN" = "$FOLDER"
+          test -n "$CACHE_FOLDER"
+          test "$CACHE_FOLDER" != "$FOLDER"
+
+      # upload and find
+
+      - name: Make a file to upload
+        run: |
+          mkdir -p downloads/by-path downloads/by-id
+          echo "end-to-end test, run $GITHUB_RUN_ID, $(date -u +%FT%TZ)" > e2e-upload.txt
+
+      - name: Upload the file
+        id: upload
+        uses: ./upload
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          file-path: e2e-upload.txt
+          destination-folder-id: ${{ steps.folder.outputs.folder-id }}
+
+      - name: Find the file by path
+        id: find
+        uses: ./find
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/e2e-upload.txt
+
+      - name: Find a file that does not exist
+        id: findMissing
+        uses: ./find
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/no-such-file.txt
+
+      - name: Check the upload and the two searches
+        env:
+          UPLOADED: ${{ steps.upload.outputs.file-id }}
+          FOUND: ${{ steps.find.outputs.file-id }}
+          MISSING: ${{ steps.findMissing.outputs.file-id }}
+        run: |
+          test -n "$UPLOADED"
+          test "$FOUND" = "$UPLOADED"
+          test -z "$MISSING"
+
+      # download
+
+      - name: Download the file by path, under a new name
+        uses: ./download
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/e2e-upload.txt
+          destination-path: downloads
+          download-name: renamed.txt
+
+      - name: Download the file by path, keeping its name
+        uses: ./download
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/e2e-upload.txt
+          destination-path: downloads/by-path
+
+      - name: Download the file by ID
+        uses: ./download
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          file-id: ${{ steps.upload.outputs.file-id }}
+          destination-path: downloads/by-id
+
+      - name: Check the downloaded files
+        run: |
+          cmp e2e-upload.txt downloads/renamed.txt
+          cmp e2e-upload.txt downloads/by-path/e2e-upload.txt
+          cmp e2e-upload.txt downloads/by-id/e2e-upload.txt
+
+      # failures must fail the step
+
+      - name: Upload to a folder that does not exist (meant to fail)
+        id: uploadToMissingFolder
+        continue-on-error: true
+        uses: ./upload
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          file-path: e2e-upload.txt
+          destination-folder-id: no-such-folder-id
+
+      - name: Upload with invalid credentials (meant to fail)
+        id: uploadWithBadCredentials
+        continue-on-error: true
+        uses: ./upload
+        with:
+          google-service-account-credentials-json: not-json
+          file-path: e2e-upload.txt
+          destination-folder-id: ${{ steps.folder.outputs.folder-id }}
+
+      - name: Download a file that does not exist (meant to fail)
+        id: downloadMissing
+        continue-on-error: true
+        uses: ./download
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/no-such-file.txt
+          destination-path: downloads
+
+      - name: Check that all three failed
+        env:
+          UPLOAD_TO_MISSING_FOLDER: ${{ steps.uploadToMissingFolder.outcome }}
+          UPLOAD_WITH_BAD_CREDENTIALS: ${{ steps.uploadWithBadCredentials.outcome }}
+          DOWNLOAD_MISSING: ${{ steps.downloadMissing.outcome }}
+        run: |
+          test "$UPLOAD_TO_MISSING_FOLDER" = "failure"
+          test "$UPLOAD_WITH_BAD_CREDENTIALS" = "failure"
+          test "$DOWNLOAD_MISSING" = "failure"
+
+      # delete
+
+      - name: Delete the file
+        uses: ./delete
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          file-id: ${{ steps.upload.outputs.file-id }}
+
+      - name: Look for the deleted file
+        id: findDeleted
+        uses: ./find
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/e2e-upload.txt
+
+      - name: Check that the file is gone
+        env:
+          DELETED: ${{ steps.findDeleted.outputs.file-id }}
+        run: test -z "$DELETED"
+
+      # cache
+
+      - name: Make files to cache
+        run: |
+          mkdir -p cache-data/nested
+          echo "cached by run $GITHUB_RUN_ID" > cache-data/one.txt
+          echo "nested" > cache-data/nested/two.txt
+          cp -r cache-data cache-data-original
+
+      - name: Save the cache
+        uses: ./cache/save
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-folder-id: ${{ steps.cacheFolder.outputs.folder-id }}
+          path: cache-data
+          key: e2e-cache-a
+
+      - name: Remove the files that were cached
+        run: rm -rf cache-data
+
+      - name: Restore the cache by its exact key
+        id: restoreExact
+        uses: ./cache/restore
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-folder-id: ${{ steps.cacheFolder.outputs.folder-id }}
+          path: cache-data
+          key: e2e-cache-a
+
+      - name: Check the restored files, then remove them
+        env:
+          CACHE_HIT: ${{ steps.restoreExact.outputs.cache-hit }}
+        run: |
+          test "$CACHE_HIT" = "true"
+          diff -r cache-data-original cache-data
+          rm -rf cache-data
+
+      - name: Restore the cache through a restore key
+        id: restoreFallback
+        uses: ./cache/restore
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-folder-id: ${{ steps.cacheFolder.outputs.folder-id }}
+          path: cache-data
+          key: e2e-cache-b
+          restore-keys: e2e-cache-
+
+      - name: Check the files restored through the restore key
+        env:
+          CACHE_HIT: ${{ steps.restoreFallback.outputs.cache-hit }}
+          MATCHED_KEY: ${{ steps.restoreFallback.outputs.cache-matched-key }}
+        run: |
+          test "$CACHE_HIT" = "false"
+          test "$MATCHED_KEY" = "e2e-cache-a"
+          diff -r cache-data-original cache-data
+
+      - name: Restore a cache that does not exist, with fail-on-cache-miss (meant to fail)
+        id: restoreMissing
+        continue-on-error: true
+        uses: ./cache/restore
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-folder-id: ${{ steps.cacheFolder.outputs.folder-id }}
+          path: cache-data
+          key: e2e-no-such-cache
+          fail-on-cache-miss: true
+
+      - name: Clean the cache folder
+        uses: ./cache/clean
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-folder-id: ${{ steps.cacheFolder.outputs.folder-id }}
+          max-cache-age: 0
+
+      - name: Look the cache up after cleaning
+        id: lookupAfterClean
+        uses: ./cache/restore
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-folder-id: ${{ steps.cacheFolder.outputs.folder-id }}
+          path: cache-data
+          key: e2e-cache-a
+          lookup-only: true
+
+      - name: Check the cache miss and the clean
+        env:
+          RESTORE_MISSING: ${{ steps.restoreMissing.outcome }}
+          HIT_AFTER_CLEAN: ${{ steps.lookupAfterClean.outputs.cache-hit }}
+        run: |
+          test "$RESTORE_MISSING" = "failure"
+          test -z "$HIT_AFTER_CLEAN"
+
+      # clean-up
+
+      - name: Move this run's folder to the trash
+        if: always() && steps.folder.outputs.folder-id != ''
+        uses: ./delete
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          file-id: ${{ steps.folder.outputs.folder-id }}
