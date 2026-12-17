@@ -38,6 +38,11 @@ function checkKey(key: string): void {
   }
 }
 
+// Cache files are named "<key>.<extension>".
+function getKeyFromFileName(fileName: string): string {
+  return fileName.slice(0, fileName.lastIndexOf('.'));
+}
+
 /**
  * Restores cache from keys
  *
@@ -45,7 +50,8 @@ function checkKey(key: string): void {
  * @param primaryKey an explicit key for restoring the cache
  * @param lookupOnly skip downloading cache archive and only performs cache key lookup
  * @param restoreKeys an optional ordered list of keys to use for restoring the cache if no cache hit occurred for key
- * @returns string returns the key for the cache hit, otherwise returns undefined
+ * @returns string returns the key the restored cache was saved under, otherwise returns undefined.
+ *                 It equals primaryKey only when the cache matched it exactly.
  */
 export async function restoreCache(
   googleDriveFolderId: string,
@@ -82,15 +88,13 @@ export async function restoreCache(
 
     core.debug(`Searching for cache with keys: ${keys.join(', ')}`);
 
-    let cacheEntry = undefined;
-    let cacheKey = undefined;
-    for (const key of keys) {
-      const file = files.find((fileInstance) => fileInstance.name.startsWith(key));
+    const usableFiles = files.filter((file) => file.id && file.name);
 
-      if (file?.id && file?.name) {
-        cacheEntry = file;
-        cacheKey = key;
-      }
+    // Same search order as actions/cache: an exact match on the primary key, then the newest file whose name
+    // starts with it, then each restore key in the order given. Drive lists the files newest first.
+    let cacheEntry = usableFiles.find((file) => utils.isExactKeyMatch(primaryKey, getKeyFromFileName(file.name)));
+    for (const key of keys) {
+      cacheEntry ??= usableFiles.find((file) => file.name.startsWith(key));
     }
 
     if (!cacheEntry) {
@@ -98,6 +102,8 @@ export async function restoreCache(
 
       return undefined;
     }
+
+    const cacheKey = getKeyFromFileName(cacheEntry.name);
 
     if (lookupOnly) {
       core.info('Lookup only - skipping download');
@@ -112,18 +118,16 @@ export async function restoreCache(
     // Download the cache from the cache
     await googleDriveService.downloadFile(cacheEntry.id, archivePath);
 
-    const key = cacheEntry.name.slice(0, cacheEntry.name.lastIndexOf('.'));
-
-    core.debug(`Cache Restore Full Key: ${key}`);
+    core.debug(`Cache Restore Full Key: ${cacheKey}`);
 
     if (core.isDebug()) {
-      await listTar(archivePath, compressionMethod, key);
+      await listTar(archivePath, compressionMethod, cacheKey);
     }
 
     const archiveFileSize = utils.getArchiveFileSizeInBytes(archivePath);
     core.info(`Cache Size: ~${Math.round(archiveFileSize / (1024 * 1024))} MB (${archiveFileSize} B)`);
 
-    await extractTar(archivePath, compressionMethod, key);
+    await extractTar(archivePath, compressionMethod, cacheKey);
     core.info('Cache restored successfully');
 
     await googleDriveService.updateDescription(cacheEntry.id, `last restored: ${new Date().toISOString()}`);
@@ -155,14 +159,14 @@ export async function restoreCache(
  * @param googleDriveFolderId ID of the root folder to save the cache
  * @param paths a list of file paths to be cached
  * @param key an explicit key for restoring the cache
- * @returns number returns cacheId if the cache was saved successfully and throws an error if save fails
+ * @returns number returns 0 if the cache was saved and -1 if it was not. Google Drive has no cache ID to return.
  */
 export async function saveCache(googleDriveFolderId: string, paths: string[], key: string): Promise<number> {
   checkPaths(paths);
   checkKey(key);
 
   const compressionMethod = await utils.getCompressionMethod();
-  const cacheId = -1;
+  let cacheId = -1;
 
   const cachePaths = await utils.resolvePaths(paths);
   core.debug('Cache Paths:');
@@ -200,6 +204,7 @@ export async function saveCache(googleDriveFolderId: string, paths: string[], ke
 
     core.debug(`Saving Cache (ID: ${cacheId})`);
     await googleDriveService.uploadFile(googleDriveFolderId, archivePath);
+    cacheId = 0;
   } catch (error) {
     const typedError = error as Error;
     if (typedError.name === ValidationError.name) {

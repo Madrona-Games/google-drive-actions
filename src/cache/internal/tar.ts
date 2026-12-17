@@ -14,6 +14,12 @@ import {
 
 const IS_WINDOWS = process.platform === 'win32';
 
+// Turns a path into a single command-line argument: forward slashes, and double quotes so that a space in it
+// does not split it in two.
+function pathArgument(value: string): string {
+  return `"${value.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/')}"`;
+}
+
 // Returns tar path and type: BSD or GNU
 async function getTarPath(): Promise<ArchiveTool> {
   switch (process.platform) {
@@ -72,12 +78,12 @@ async function getTarArguments(
       arguments_.push(
         '--posix',
         '-cf',
-        BSD_TAR_ZSTD ? tarFile : cacheFileName.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/'),
+        BSD_TAR_ZSTD ? tarFile : pathArgument(cacheFileName),
         '--exclude',
-        BSD_TAR_ZSTD ? tarFile : cacheFileName.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/'),
+        BSD_TAR_ZSTD ? tarFile : pathArgument(cacheFileName),
         '-P',
         '-C',
-        workingDirectory.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/'),
+        pathArgument(workingDirectory),
         '--files-from',
         ManifestFilename,
       );
@@ -86,19 +92,15 @@ async function getTarArguments(
     case 'extract': {
       arguments_.push(
         '-xf',
-        BSD_TAR_ZSTD ? tarFile : archivePath.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/'),
+        BSD_TAR_ZSTD ? tarFile : pathArgument(archivePath),
         '-P',
         '-C',
-        workingDirectory.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/'),
+        pathArgument(workingDirectory),
       );
       break;
     }
     case 'list': {
-      arguments_.push(
-        '-tf',
-        BSD_TAR_ZSTD ? tarFile : archivePath.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/'),
-        '-P',
-      );
+      arguments_.push('-tf', BSD_TAR_ZSTD ? tarFile : pathArgument(archivePath), '-P');
       break;
     }
   }
@@ -166,12 +168,12 @@ async function getDecompressionProgram(
   switch (compressionMethod) {
     case CompressionMethod.Zstd: {
       return BSD_TAR_ZSTD
-        ? ['zstd -d --long=31 --force -o', TarFilename, archivePath.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/')]
+        ? ['zstd -d --long=31 --force -o', TarFilename, pathArgument(archivePath)]
         : ['--use-compress-program', IS_WINDOWS ? '"zstd -d --long=31"' : 'unzstd --long=31'];
     }
     case CompressionMethod.ZstdWithoutLong: {
       return BSD_TAR_ZSTD
-        ? ['zstd -d --force -o', TarFilename, archivePath.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/')]
+        ? ['zstd -d --force -o', TarFilename, pathArgument(archivePath)]
         : ['--use-compress-program', IS_WINDOWS ? '"zstd -d"' : 'unzstd'];
     }
     default: {
@@ -197,16 +199,12 @@ async function getCompressionProgram(
   switch (compressionMethod) {
     case CompressionMethod.Zstd: {
       return BSD_TAR_ZSTD
-        ? [
-            'zstd -T0 --long=30 --force -o',
-            cacheFileName.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/'),
-            TarFilename,
-          ]
+        ? ['zstd -T0 --long=30 --force -o', pathArgument(cacheFileName), TarFilename]
         : ['--use-compress-program', IS_WINDOWS ? '"zstd -T0 --long=30"' : 'zstdmt --long=30'];
     }
     case CompressionMethod.ZstdWithoutLong: {
       return BSD_TAR_ZSTD
-        ? ['zstd -T0 --force -o', cacheFileName.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/'), TarFilename]
+        ? ['zstd -T0 --force -o', pathArgument(cacheFileName), TarFilename]
         : ['--use-compress-program', IS_WINDOWS ? '"zstd -T0"' : 'zstdmt'];
     }
     default: {
