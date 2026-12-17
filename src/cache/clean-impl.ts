@@ -10,7 +10,12 @@ export async function clean() {
     }),
   );
 
-  const cacheMaxAgeMilliseconds = getInputAsInt(Inputs.MaxCacheAge, { required: true })! * 24 * 60 * 60 * 1000;
+  const maxCacheAgeDays = getInputAsInt(Inputs.MaxCacheAge, { required: true });
+  if (maxCacheAgeDays === undefined) {
+    throw new Error(`${Inputs.MaxCacheAge} must be a whole number of days, 0 or more`);
+  }
+
+  const cacheMaxAgeMilliseconds = maxCacheAgeDays * 24 * 60 * 60 * 1000;
 
   const cleanDate = new Date(Date.now() - cacheMaxAgeMilliseconds);
 

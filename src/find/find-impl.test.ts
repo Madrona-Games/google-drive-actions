@@ -66,4 +66,11 @@ describe('the find action', () => {
     expect(core.setOutput).not.toHaveBeenCalled();
     expect(core.setFailed).not.toHaveBeenCalled();
   });
+
+  it('rejects when Drive returns an error, so the failure is not mistaken for a missing file', async () => {
+    drive.findFileIDByName.mockRejectedValue(new Error('The caller does not have permission'));
+
+    await expect(findImpl()).rejects.toThrow('The caller does not have permission');
+    expect(core.setOutput).not.toHaveBeenCalled();
+  });
 });
