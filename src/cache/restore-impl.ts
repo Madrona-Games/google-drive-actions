@@ -66,11 +66,11 @@ async function run(stateProvider: IStateProvider, earlyExit: boolean | undefined
   // node will stay alive if any promises are not resolved,
   // which is a possibility if HTTP requests are dangling
   // due to retries or timeouts. We know that if we got here
-  // that all promises that we care about have successfully
-  // resolved, so simply exit with success.
+  // that all promises that we care about have settled, so simply exit.
+  // No exit code is passed, so that a failure recorded by setFailed is kept.
   if (earlyExit) {
     // eslint-disable-next-line unicorn/no-process-exit
-    process.exit(0);
+    process.exit();
   }
 }
 

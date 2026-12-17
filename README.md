@@ -24,3 +24,6 @@ After you've cloned the repository to your local machine or codespace, you'll ne
 
    The tests live next to the code they cover, as `src/**/*.test.ts`. They use a stand-in for Google Drive, so they need
    no credentials.
+
+   One of them, `src/bundle.test.ts`, runs the built actions in `dist/`. Run `npm run build` first if you have changed
+   anything in `src/`.
