@@ -15,3 +15,12 @@ After you've cloned the repository to your local machine or codespace, you'll ne
    ```bash
    npm run build
    ```
+
+1. :white_check_mark: Run the unit tests
+
+   ```bash
+   npm test
+   ```
+
+   The tests live next to the code they cover, as `src/**/*.test.ts`. They use a stand-in for Google Drive, so they need
+   no credentials.

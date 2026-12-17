@@ -23,7 +23,8 @@
     "build:debug": "npm install && tsc",
     "build": "npm install && tsc && node esbuild.config.mjs",
     "lint": "prettier --check \"src/**/*.{js,ts}\" && eslint \"src/**/*.ts\"",
-    "format": "prettier --write \"src/**/*.{js,ts}\""
+    "format": "prettier --write \"src/**/*.{js,ts}\"",
+    "test": "vitest run"
   },
   "license": "MIT",
   "dependencies": {
@@ -47,7 +48,8 @@
     "lefthook": "^2.1.5",
     "prettier": "^3.8.3",
     "typescript": "^6.0.2",
-    "typescript-eslint": "^8.58.2"
+    "typescript-eslint": "^8.58.2",
+    "vitest": "^5.1.2"
   },
   "volta": {
     "node": "24.14.0"
