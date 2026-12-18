@@ -37,7 +37,7 @@ describe('getCacheFileName', () => {
 describe('isExactKeyMatch', () => {
   it.each([
     ['Library-Linux', 'Library-Linux', true],
-    ['Library-Linux', 'library-linux', true],
+    ['Library-Linux', 'library-linux', false],
     ['Library-Linux', 'Library-', false],
     ['Library-Linux', undefined, false],
   ])('compares %j with %j as %j', (key, restoredKey, expected) => {

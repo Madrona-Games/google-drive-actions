@@ -90,11 +90,12 @@ export async function restoreCache(
 
     const usableFiles = files.filter((file) => file.id && file.name);
 
-    // Same search order as actions/cache: an exact match on the primary key, then the newest file whose name
+    // Same search order as actions/cache: an exact match on the primary key, then the newest cache whose key
     // starts with it, then each restore key in the order given. Drive lists the files newest first.
+    // Keys are compared without the file extension, so a key such as "build.t" does not match "build.tgz".
     let cacheEntry = usableFiles.find((file) => utils.isExactKeyMatch(primaryKey, getKeyFromFileName(file.name)));
     for (const key of keys) {
-      cacheEntry ??= usableFiles.find((file) => file.name.startsWith(key));
+      cacheEntry ??= usableFiles.find((file) => getKeyFromFileName(file.name).startsWith(key));
     }
 
     if (!cacheEntry) {

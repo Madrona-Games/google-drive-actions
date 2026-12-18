@@ -106,6 +106,24 @@ describe('restoreCache', () => {
     expect(drive.downloadFile).toHaveBeenCalledExactlyOnceWith('id:Library-Linux-abc-2.tgz', expect.any(String));
   });
 
+  it('matches the key with its letter case, since Drive keeps build and BUILD as different files', async () => {
+    driveHolds('build.tgz', 'BUILD.tgz');
+
+    const restoredKey = await restoreCache('id-folder', 'BUILD', false);
+
+    expect(restoredKey).toBe('BUILD');
+    expect(drive.downloadFile).toHaveBeenCalledExactlyOnceWith('id:BUILD.tgz', expect.any(String));
+  });
+
+  it("matches a prefix against each cache's key, not against its file extension", async () => {
+    driveHolds('build.tgz', 'build-old.tgz');
+
+    const restoredKey = await restoreCache('id-folder', 'build.t', false, ['build-']);
+
+    expect(restoredKey).toBe('build-old');
+    expect(drive.downloadFile).toHaveBeenCalledExactlyOnceWith('id:build-old.tgz', expect.any(String));
+  });
+
   it('tries the restore keys in the order given when the key matches nothing', async () => {
     driveHolds('Library-macOS-1.tgz', 'Library-Linux-1.tgz');
 

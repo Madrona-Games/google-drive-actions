@@ -47,6 +47,14 @@ describe('restoreImpl', () => {
     expect(stateProvider.setState).toHaveBeenCalledWith(State.CacheMatchedKey, 'Library-Linux-old');
   });
 
+  it('sets cache-hit to false when the restored key differs from the requested key only in letter case', async () => {
+    vi.mocked(restoreCache).mockResolvedValue('library-linux-abc');
+
+    await restoreImpl(stateProvider);
+
+    expect(core.setOutput).toHaveBeenCalledWith('cache-hit', 'false');
+  });
+
   it('passes on a cache miss, leaving cache-hit unset', async () => {
     expect(await restoreImpl(stateProvider)).toBeUndefined();
     expect(core.setOutput).not.toHaveBeenCalled();

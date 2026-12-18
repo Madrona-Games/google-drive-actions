@@ -124,10 +124,7 @@ export function isGhes(): boolean {
   return ghUrl.hostname.toUpperCase() !== 'GITHUB.COM';
 }
 
+// Letter case counts: a cache key is a Drive file name, and Drive keeps "build" and "BUILD" as different files.
 export function isExactKeyMatch(key: string, cacheKey?: string): boolean {
-  return (
-    cacheKey?.localeCompare(key, undefined, {
-      sensitivity: 'accent',
-    }) === 0
-  );
+  return cacheKey === key;
 }

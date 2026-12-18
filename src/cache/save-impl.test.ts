@@ -55,6 +55,14 @@ describe('saveImpl', () => {
     expect(saveCache).toHaveBeenCalledOnce();
   });
 
+  it('saves when the restored key differs from this key only in letter case', async () => {
+    stateProvider.getCacheState.mockReturnValue('library-linux-abc');
+
+    await saveImpl(stateProvider);
+
+    expect(saveCache).toHaveBeenCalledOnce();
+  });
+
   it('warns and saves nothing when there is no key', async () => {
     setInputs({ key: '' });
 
