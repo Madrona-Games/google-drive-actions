@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Lint and test
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -23,6 +23,28 @@ jobs:
 
       - name: Lint
         run: npm run lint
+
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+    defaults:
+      run:
+        # On Windows this is Git Bash. It puts Git's own tools, such as the gzip that Git's tar uses, on the PATH.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: volta-cli/action@v5
+
+      - name: Install dependencies
+        run: npm ci
 
       - name: Test
         run: npm test

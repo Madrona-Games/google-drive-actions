@@ -1,6 +1,7 @@
 name: End-to-end
 
-# Runs the real actions in this repository against a Google Drive folder that is kept only for tests.
+# Runs the real actions in this repository against a Google Drive folder that is kept only for tests, on Linux,
+# Windows and macOS. On Windows it also uses Drive paths written with backslashes.
 #
 # It runs on pull requests. Once this file is on the default branch, it can also be started by hand from the
 # Actions tab. It skips itself until two repository secrets exist:
@@ -10,7 +11,7 @@ name: End-to-end
 # The account must be allowed to move files to the trash. Give it access to the test folder and nothing else.
 # Pull requests from forks and from Dependabot cannot read the secrets, so the test is skipped for them.
 #
-# Every run works inside its own subfolder and moves that subfolder to the trash when it ends.
+# Each operating system works inside its own subfolder and moves that subfolder to the trash when it ends.
 # Five steps are meant to fail, and show as failed in the run. The "Check" steps after them decide the result.
 
 on:
@@ -19,9 +20,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  RUN_FOLDER: e2e-run-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
   prerequisites:
@@ -44,11 +42,24 @@ jobs:
           fi
 
   e2e:
-    name: End-to-end
+    name: End-to-end (${{ matrix.os }})
     needs: prerequisites
     if: needs.prerequisites.outputs.available == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The three operating systems run at the same time, so each needs a folder of its own.
+      RUN_FOLDER: e2e-run-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
 
@@ -93,7 +104,7 @@ jobs:
 
       - name: Make a file to upload
         run: |
-          mkdir -p downloads/by-path downloads/by-id downloads/nested
+          mkdir -p downloads/by-path downloads/by-id downloads/nested downloads/backslash
           echo "end-to-end test, run $GITHUB_RUN_ID, $(date -u +%FT%TZ)" > e2e-upload.txt
 
       - name: Upload the file
@@ -333,6 +344,48 @@ jobs:
           test -z "$MISSING"
           test "$UPLOAD_MISSING" = "failure"
           cmp e2e-upload.txt downloads/nested/e2e-upload.txt
+
+      # paths written with backslashes, on Windows only
+
+      - name: Create the nested folder path again, written with backslashes (Windows only)
+        id: nestedBackslash
+        if: runner.os == 'Windows'
+        uses: ./create-folder
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          folder-path: ${{ env.RUN_FOLDER }}\nested\level-1\level-2
+
+      - name: Find the nested file by a path written with backslashes (Windows only)
+        id: findBackslash
+        if: runner.os == 'Windows'
+        uses: ./find
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}\nested\level-1\level-2\e2e-upload.txt
+
+      - name: Download the nested file by a path written with backslashes (Windows only)
+        if: runner.os == 'Windows'
+        uses: ./download
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}\nested\level-1\level-2\e2e-upload.txt
+          destination-path: downloads/backslash
+
+      - name: Check the paths written with backslashes (Windows only)
+        if: runner.os == 'Windows'
+        env:
+          NESTED: ${{ steps.nested.outputs.folder-id }}
+          NESTED_BACKSLASH: ${{ steps.nestedBackslash.outputs.folder-id }}
+          UPLOADED: ${{ steps.nestedUpload.outputs.file-id }}
+          FOUND_BACKSLASH: ${{ steps.findBackslash.outputs.file-id }}
+        run: |
+          set -x
+          test "$NESTED_BACKSLASH" = "$NESTED"
+          test "$FOUND_BACKSLASH" = "$UPLOADED"
+          cmp e2e-upload.txt downloads/backslash/e2e-upload.txt
 
       # The tree check reads Drive directly, so it needs Node and the repository's dependencies.
       - uses: volta-cli/action@v5
