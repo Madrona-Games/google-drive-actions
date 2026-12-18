@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+  # Started by the Dependabot Build workflow after it commits a rebuilt dist/.
+  workflow_dispatch:
 
 permissions:
   contents: read
