@@ -36,6 +36,9 @@ function checkKey(key: string): void {
   if (!regex.test(key)) {
     throw new ValidationError(`Key Validation Error: ${key} cannot contain commas.`);
   }
+  if (key.includes('"')) {
+    throw new ValidationError(`Key Validation Error: ${key} cannot contain double quotes.`);
+  }
 }
 
 // Cache files are named "<key>.<extension>".

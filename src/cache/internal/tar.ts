@@ -15,8 +15,13 @@ import {
 const IS_WINDOWS = process.platform === 'win32';
 
 // Turns a path into a single command-line argument: forward slashes, and double quotes so that a space in it
-// does not split it in two.
+// does not split it in two. A double quote inside the value would end the quoting early and could add options to
+// the tar command, so such a value is refused. That covers cache keys, cache file names from Drive and the workspace.
 function pathArgument(value: string): string {
+  if (value.includes('"')) {
+    throw new Error(`Cannot pass a path or cache key containing a double quote to tar: ${value}`);
+  }
+
   return `"${value.replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/')}"`;
 }
 

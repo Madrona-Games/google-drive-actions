@@ -69,6 +69,28 @@ describe('createTar and extractTar', () => {
     expect(fs.readFileSync(path.join(workspace, 'Library', 'nested', 'deep.txt'), 'utf8')).toBe('deep');
   });
 
+  it('refuse a key containing a double quote, which could otherwise add options to the tar command', async () => {
+    createWorkspace('workspace');
+    const archiveFolder = path.join(scratch, 'archive');
+    fs.mkdirSync(archiveFolder);
+
+    // If the quote ended the quoting early, tar would run this script at its first checkpoint.
+    const marker = path.join(scratch, 'marker');
+    const script = path.join(scratch, 'mark.sh');
+    fs.writeFileSync(script, `#!/bin/sh\ntouch "${marker}"\n`, { mode: 0o755 });
+    const key = `Library" --checkpoint=1 --checkpoint-action=exec=${script} "x`;
+
+    await expect(createTar(archiveFolder, ['Library'], CompressionMethod.Gzip, key)).rejects.toThrow('double quote');
+    expect(fs.existsSync(marker)).toBe(false);
+  });
+
+  it('refuse an archive whose name contains a double quote, such as a file someone put in the cache folder', async () => {
+    createWorkspace('workspace');
+    const archivePath = path.join(scratch, 'Library" --checkpoint=1 "x.tgz');
+
+    await expect(extractTar(archivePath, CompressionMethod.Gzip, 'Library')).rejects.toThrow('double quote');
+  });
+
   it('reject when tar fails', async () => {
     createWorkspace('workspace');
     const missingArchive = path.join(scratch, 'missing.tgz');

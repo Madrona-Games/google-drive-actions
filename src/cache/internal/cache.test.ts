@@ -59,6 +59,12 @@ describe('restoreCache', () => {
       restoreKeys: [],
       message: 'cannot contain commas',
     },
+    {
+      description: 'a restore key containing a double quote',
+      primaryKey: 'Library-Linux-abc',
+      restoreKeys: ['Library"Linux'],
+      message: 'cannot contain double quotes',
+    },
   ])('rejects $description before contacting Drive', async ({ primaryKey, restoreKeys, message }) => {
     await expect(restoreCache('id-folder', primaryKey, false, restoreKeys)).rejects.toThrow(message);
     expect(drive.getFilesInFolder).not.toHaveBeenCalled();
