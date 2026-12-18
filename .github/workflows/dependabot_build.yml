@@ -1,4 +1,11 @@
 name: Dependabot Build
+
+# Dependabot updates package.json and package-lock.json, but not dist/, which is what the actions run. This rebuilds
+# dist/ on Dependabot's branches and commits it when it changed.
+#
+# A commit pushed with GITHUB_TOKEN does not start other workflows, so CI is started on the new commit explicitly.
+# When dist/ is unchanged there is nothing to commit, and CI has already run on Dependabot's own commit.
+
 on:
   push:
     branches:
@@ -6,26 +13,40 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: volta-cli/action@v5
 
       - name: Install dependencies
-        run: |
-          npm install
+        run: npm ci
 
       - name: Run Build
-        run: |
-          npm run build
+        run: npm run build
 
-      - name: Push Changes
+      - name: Commit dist/ if it changed
+        id: commit
         run: |
-          git config user.name dependabot[bot]
-          git config user.email 49699333+dependabot[bot]@users.noreply.github.com
-          git commit -am "Update dist folder" && git push
+          git add dist
+          if git diff --cached --quiet; then
+            echo "dist/ is unchanged."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name 'dependabot[bot]'
+          git config user.email '49699333+dependabot[bot]@users.noreply.github.com'
+          git commit -m "Update dist folder"
+          git push
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run CI on the new commit
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run ci.yml --ref "$GITHUB_REF_NAME"

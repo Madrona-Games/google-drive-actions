@@ -8,9 +8,10 @@ import { GoogleDriveService } from './google-drive-service';
 
 // Every other test file gets a stand-in for this class. Here the real class runs against a fake Google API client.
 vi.unmock('./google-drive-service');
-vi.mock('@googleapis/drive', () => ({ drive: vi.fn(), auth: { GoogleAuth: vi.fn() } }));
+vi.mock('@googleapis/drive', () => ({ drive: vi.fn(), auth: { GoogleAuth: vi.fn(), JWT: vi.fn() } }));
 
-const credentialsJson = '{"client_email":"tests@example.com"}';
+const credentialsJson =
+  '{"type":"service_account","client_email":"tests@example.com","private_key":"test-private-key"}';
 const files = { create: vi.fn(), get: vi.fn(), list: vi.fn(), update: vi.fn() };
 const sharedDriveFlags = { includeItemsFromAllDrives: true, supportsAllDrives: true, corpora: 'allDrives' };
 
@@ -33,18 +34,38 @@ afterEach(() => {
 });
 
 describe('authenticate', () => {
-  it('signs in with the service account key and asks for Drive access only', async () => {
+  it('signs in as the service account and asks for Drive access only', async () => {
     await signedInService();
 
-    expect(auth.GoogleAuth).toHaveBeenCalledExactlyOnceWith({
-      credentials: JSON.parse(credentialsJson),
+    expect(auth.JWT).toHaveBeenCalledExactlyOnceWith({
+      email: 'tests@example.com',
+      key: 'test-private-key',
       scopes: ['https://www.googleapis.com/auth/drive'],
     });
-    expect(createDriveClient).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ version: 'v3' }));
+    expect(auth.GoogleAuth).not.toHaveBeenCalled();
+    expect(createDriveClient).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ version: 'v3', auth: vi.mocked(auth.JWT).mock.instances[0] }),
+    );
   });
 
   it('rejects credentials that are not JSON', async () => {
     await expect(new GoogleDriveService().authenticate('not-json')).rejects.toThrow(SyntaxError);
+  });
+
+  it.each([
+    { description: 'without a private key', json: '{"type":"service_account","client_email":"tests@example.com"}' },
+    { description: 'without an email', json: '{"type":"service_account","private_key":"test-private-key"}' },
+    {
+      description: 'of another type',
+      json: '{"type":"external_account","client_email":"tests@example.com","private_key":"test-private-key"}',
+    },
+    { description: 'that are not an object', json: '"tests@example.com"' },
+  ])('rejects credentials $description, without signing in', async ({ json }) => {
+    await expect(new GoogleDriveService().authenticate(json)).rejects.toThrow(
+      'google-service-account-credentials-json must be a service account key',
+    );
+    expect(auth.JWT).not.toHaveBeenCalled();
+    expect(createDriveClient).not.toHaveBeenCalled();
   });
 });
 
