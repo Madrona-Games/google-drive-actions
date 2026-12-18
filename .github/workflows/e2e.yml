@@ -61,7 +61,7 @@ jobs:
       # The three operating systems run at the same time, so each needs a folder of its own.
       RUN_FOLDER: e2e-run-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # create-folder
 
