@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(scratch, { recursive: true, force: true });
+  fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe('authenticate', () => {

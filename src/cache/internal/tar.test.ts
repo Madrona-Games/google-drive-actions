@@ -6,7 +6,9 @@ import { createTar, extractTar } from './tar';
 import { getCacheFileName } from './cache-utils';
 import { CompressionMethod } from '../constants';
 
-// These tests run the real tar, with gzip. The zstd, Windows and macOS branches are not covered.
+// These tests run the real tar, with gzip. CI runs them on Linux, Windows and macOS, so they cover the tar each of
+// those picks: GNU tar on Linux, Git's GNU tar on Windows, and GNU or BSD tar on macOS. The zstd branches are not
+// covered.
 
 let scratch: string;
 
@@ -44,7 +46,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(scratch, { recursive: true, force: true });
+  fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });
 });
 
 describe('createTar and extractTar', () => {

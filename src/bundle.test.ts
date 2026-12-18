@@ -9,7 +9,15 @@ import { describe, expect, it } from 'vitest';
  * Runs one action from dist/ in its own process, the way a runner does, with only the given inputs set.
  */
 function runAction(action: string, inputs: Record<string, string> = {}): { status: number | null; output: string } {
-  const env: NodeJS.ProcessEnv = { PATH: process.env['PATH'] };
+  // Only what a process needs to start, so that the action cannot write to this run's own outputs or state.
+  // Windows also needs SystemRoot to start Node.
+  const env: NodeJS.ProcessEnv = {};
+  for (const name of ['PATH', 'SystemRoot', 'TEMP', 'TMP']) {
+    if (process.env[name] !== undefined) {
+      env[name] = process.env[name];
+    }
+  }
+
   for (const [name, value] of Object.entries(inputs)) {
     env[`INPUT_${name.toUpperCase()}`] = value;
   }
