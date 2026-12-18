@@ -11,7 +11,7 @@ name: End-to-end
 # Pull requests from forks and from Dependabot cannot read the secrets, so the test is skipped for them.
 #
 # Every run works inside its own subfolder and moves that subfolder to the trash when it ends.
-# Four steps are meant to fail, and show as failed in the run. The "Check" steps after them decide the result.
+# Five steps are meant to fail, and show as failed in the run. The "Check" steps after them decide the result.
 
 on:
   pull_request:
@@ -93,7 +93,7 @@ jobs:
 
       - name: Make a file to upload
         run: |
-          mkdir -p downloads/by-path downloads/by-id
+          mkdir -p downloads/by-path downloads/by-id downloads/nested
           echo "end-to-end test, run $GITHUB_RUN_ID, $(date -u +%FT%TZ)" > e2e-upload.txt
 
       - name: Upload the file
@@ -222,6 +222,131 @@ jobs:
         env:
           DELETED: ${{ steps.findDeleted.outputs.file-id }}
         run: test -z "$DELETED"
+
+      # nested folders
+
+      - name: Create a nested folder path
+        id: nested
+        uses: ./create-folder
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          folder-path: ${{ env.RUN_FOLDER }}/nested/level-1/level-2
+
+      - name: Create a sibling path that shares the first folders
+        id: nestedSibling
+        uses: ./create-folder
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          folder-path: ${{ env.RUN_FOLDER }}/nested/level-1/sibling
+
+      - name: Create the nested folder path again
+        id: nestedAgain
+        uses: ./create-folder
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          folder-path: ${{ env.RUN_FOLDER }}/nested/level-1/level-2
+
+      - name: Upload the file into the nested folder by its path
+        id: nestedUpload
+        uses: ./upload
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          file-path: e2e-upload.txt
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          destination-folder-path: ${{ env.RUN_FOLDER }}/nested/level-1/level-2
+
+      - name: Upload to a path with a missing folder on the way (meant to fail)
+        id: nestedUploadMissing
+        continue-on-error: true
+        uses: ./upload
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          file-path: e2e-upload.txt
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          destination-folder-path: ${{ env.RUN_FOLDER }}/nested/no-such-folder/level-2
+
+      - name: Find the first nested folder
+        id: findLevel1
+        uses: ./find
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/nested/level-1
+
+      - name: Find the second nested folder
+        id: findLevel2
+        uses: ./find
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/nested/level-1/level-2
+
+      - name: Find the file in the nested folder
+        id: findNestedFile
+        uses: ./find
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/nested/level-1/level-2/e2e-upload.txt
+
+      - name: Find a path with a missing folder on the way
+        id: findNestedMissing
+        uses: ./find
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/nested/no-such-folder/level-2/e2e-upload.txt
+
+      - name: Download the file by its nested path
+        uses: ./download
+        with:
+          google-service-account-credentials-json: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          google-drive-root-folder-id: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          drive-path: ${{ env.RUN_FOLDER }}/nested/level-1/level-2/e2e-upload.txt
+          destination-path: downloads/nested
+
+      - name: Check the nested folders and the file in them
+        env:
+          NESTED: ${{ steps.nested.outputs.folder-id }}
+          NESTED_AGAIN: ${{ steps.nestedAgain.outputs.folder-id }}
+          SIBLING: ${{ steps.nestedSibling.outputs.folder-id }}
+          LEVEL_1: ${{ steps.findLevel1.outputs.file-id }}
+          LEVEL_2: ${{ steps.findLevel2.outputs.file-id }}
+          UPLOADED: ${{ steps.nestedUpload.outputs.file-id }}
+          FOUND: ${{ steps.findNestedFile.outputs.file-id }}
+          MISSING: ${{ steps.findNestedMissing.outputs.file-id }}
+          UPLOAD_MISSING: ${{ steps.nestedUploadMissing.outcome }}
+        run: |
+          set -x
+          test -n "$NESTED"
+          test "$NESTED_AGAIN" = "$NESTED"
+          test "$LEVEL_2" = "$NESTED"
+          test -n "$LEVEL_1"
+          test "$LEVEL_1" != "$NESTED"
+          test -n "$SIBLING"
+          test "$SIBLING" != "$NESTED"
+          test -n "$UPLOADED"
+          test "$FOUND" = "$UPLOADED"
+          test -z "$MISSING"
+          test "$UPLOAD_MISSING" = "failure"
+          cmp e2e-upload.txt downloads/nested/e2e-upload.txt
+
+      # The tree check reads Drive directly, so it needs Node and the repository's dependencies.
+      - uses: volta-cli/action@v5
+
+      - name: Install dependencies for the tree check
+        run: npm ci
+
+      - name: Check the exact folder tree in Drive
+        env:
+          GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+        run: >-
+          node e2e/check-drive-tree.mjs "$RUN_FOLDER/nested" level-1/ level-1/level-2/ level-1/level-2/e2e-upload.txt
+          level-1/sibling/
 
       # cache
 
