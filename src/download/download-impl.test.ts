@@ -49,6 +49,16 @@ describe('the download action', () => {
     expect(drive.downloadFile).toHaveBeenCalledExactlyOnceWith('id-file', path.join('downloads', 'report.pdf'));
   });
 
+  it('names a file chosen by file ID after its name in Drive, even when drive-path is also given', async () => {
+    setInputs({ ...required, ...byPath, 'file-id': 'id-file' });
+    drive.getNameFromID.mockResolvedValue('report.pdf');
+
+    await downloadImpl();
+
+    expect(drive.findFileIDByName).not.toHaveBeenCalled();
+    expect(drive.downloadFile).toHaveBeenCalledExactlyOnceWith('id-file', path.join('downloads', 'report.pdf'));
+  });
+
   it.each<{ description: string; source: Record<string, string> }>([
     { description: 'no file ID and no path', source: {} },
     { description: 'a path without a root folder ID', source: { 'drive-path': 'builds/Windows.zip' } },
