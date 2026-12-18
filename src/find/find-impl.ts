@@ -25,8 +25,9 @@ export async function findImpl(): Promise<void> {
     const fileID = await findFileID(drivePath, rootFolderID, googleDriveService);
     core.setOutput(Outputs.FileID, fileID);
   } catch (error) {
-    if (error instanceof FileNotFoundException) {
-      return;
+    // A path that does not exist is a normal result: the step passes and file-id stays empty.
+    if (!(error instanceof FileNotFoundException)) {
+      throw error;
     }
   }
 }

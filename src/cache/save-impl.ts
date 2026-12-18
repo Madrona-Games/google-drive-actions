@@ -6,10 +6,12 @@ import * as utils from '../core/action-utils';
 import * as cache from './internal/cache';
 import * as cacheUtils from './internal/cache-utils';
 
-// Catch and log any unhandled exceptions.  These exceptions can leak out of the uploadChunk method in
-// @actions/toolkit when a failed upload closes the file descriptor causing any in-process reads to
-// throw an uncaught exception.  Instead of failing this action, just warn.
-process.on('uncaughtException', (error) => utils.logWarning(error.message));
+// Saving a cache must never fail a job. A failed upload can close the file while it is still being read, which
+// throws outside any promise chain, so those errors are logged as warnings instead.
+// This is registered only when a save runs. Registering it on load made every action report success on failure.
+function warnOnUncaughtExceptions(): void {
+  process.on('uncaughtException', (error) => utils.logWarning(error.message));
+}
 
 export async function saveImpl(stateProvider: IStateProvider): Promise<number | void> {
   let cacheId = -1;
@@ -55,6 +57,8 @@ export async function saveImpl(stateProvider: IStateProvider): Promise<number | 
 }
 
 export async function saveOnlyRun(earlyExit?: boolean | undefined): Promise<void> {
+  warnOnUncaughtExceptions();
+
   try {
     const cacheId = await saveImpl(new NullStateProvider());
     if (cacheId === -1) {
@@ -81,6 +85,8 @@ export async function saveOnlyRun(earlyExit?: boolean | undefined): Promise<void
 }
 
 export async function saveRun(earlyExit?: boolean | undefined): Promise<void> {
+  warnOnUncaughtExceptions();
+
   try {
     await saveImpl(new StateProvider());
   } catch (error) {

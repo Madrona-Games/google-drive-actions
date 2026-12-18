@@ -20,12 +20,14 @@ export function getInputAsArray(name: string, options?: core.InputOptions): stri
 }
 
 export function getInputAsInt(name: string, options?: core.InputOptions): number | undefined {
-  const value = Number.parseInt(core.getInput(name, options));
-  if (Number.isNaN(value) || value < 0) {
+  const raw = core.getInput(name, options);
+
+  // Only whole numbers, 0 or more. Number.parseInt alone would read "0.5" as 0 and "7days" as 7.
+  if (!/^\d+$/.test(raw)) {
     return undefined;
   }
 
-  return value;
+  return Number.parseInt(raw, 10);
 }
 
 export function getInputAsBool(name: string, options?: core.InputOptions): boolean {

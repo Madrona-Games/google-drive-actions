@@ -1,8 +1,14 @@
 // eslint-disable-next-line camelcase
 import { drive, drive_v3, auth } from '@googleapis/drive';
 import { createReadStream, createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import * as core from '@actions/core';
 import path from 'node:path';
+
+// Escapes a value for use between single quotes in a Drive search query.
+function escapeQueryValue(value: string): string {
+  return value.replaceAll('\\', '\\\\').replaceAll("'", String.raw`\'`);
+}
 
 export class GoogleDriveService {
   // eslint-disable-next-line camelcase
@@ -49,27 +55,16 @@ export class GoogleDriveService {
       return;
     }
 
-    const destination = createWriteStream(filePath);
     core.debug(`Downloading cache to ${filePath}`);
 
-    return new Promise((resolve, reject) => {
-      this.drive!.files.get(
-        { fileId, alt: 'media', supportsAllDrives: true },
-        { responseType: 'stream' },
-        function (error, response) {
-          response?.data
-            .on('end', () => {
-              core.debug('Done downloading cache.');
-              resolve();
-            })
-            .on('error', (innerError) => {
-              core.warning(`Error downloading cache: ${innerError}`);
-              reject(innerError);
-            })
-            .pipe(destination);
-        },
-      );
-    });
+    const response = await this.drive.files.get(
+      { fileId, alt: 'media', supportsAllDrives: true },
+      { responseType: 'stream' },
+    );
+
+    // Finishes only once the whole file is on disk, and fails if either the download or the write fails.
+    await pipeline(response.data, createWriteStream(filePath));
+    core.debug('Done downloading cache.');
   }
 
   /**
@@ -118,7 +113,7 @@ export class GoogleDriveService {
     core.debug(`Searching for ${name}`);
 
     const response = await this.drive.files.list({
-      q: `'${folderId}' in parents and name='${name}' and trashed = false`,
+      q: `'${folderId}' in parents and name='${escapeQueryValue(name)}' and trashed = false`,
       fields: 'files(id)',
       includeItemsFromAllDrives: true,
       supportsAllDrives: true,

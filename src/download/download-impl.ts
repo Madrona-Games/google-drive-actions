@@ -34,9 +34,16 @@ export async function downloadImpl(): Promise<number | void> {
 
   let fileName = inputDownloadName;
 
-  // Use google drive file name if download name is not provided
+  // Default to the file's name in Google Drive. For a file found by path that is the path's last segment, split the
+  // same way findFileID splits it, so that on Windows "\" separates segments too.
   if (!fileName) {
-    fileName = inputDrivePath ? inputDrivePath.split('/')[-1] : await googleDriveService.getNameFromID(fileID);
+    const lastPathSegment = inputFileID
+      ? undefined
+      : inputDrivePath
+          .replaceAll(new RegExp(`\\${path.sep}`, 'g'), '/')
+          .split('/')
+          .findLast((segment) => segment !== '');
+    fileName = lastPathSegment ?? (await googleDriveService.getNameFromID(fileID));
   }
 
   const fullPath = path.join(inputDestinationPath, fileName);
