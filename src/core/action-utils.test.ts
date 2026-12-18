@@ -26,6 +26,9 @@ describe('getInputAsInt', () => {
     ['0', 0],
     ['abc', undefined],
     ['-1', undefined],
+    ['0.5', undefined],
+    ['7days', undefined],
+    ['1e3', undefined],
     ['', undefined],
   ])('reads %j as %j', (raw, expected) => {
     setInputs({ 'max-cache-age': raw });

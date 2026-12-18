@@ -53,7 +53,7 @@ describe('the cache clean action', () => {
     expect(drive.getFilesInFolder).toHaveBeenCalledExactlyOnceWith('id-cache-folder', new Date('2026-01-15T00:00:00Z'));
   });
 
-  it.each(['seven', '-1'])('rejects a max-cache-age of %j without touching Drive', async (age) => {
+  it.each(['seven', '-1', '0.5', '7days'])('rejects a max-cache-age of %j without touching Drive', async (age) => {
     setInputs({ ...required, 'max-cache-age': age });
 
     await expect(clean()).rejects.toThrow('max-cache-age must be a whole number of days, 0 or more');
