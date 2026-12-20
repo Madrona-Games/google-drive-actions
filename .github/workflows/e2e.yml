@@ -3,13 +3,16 @@ name: End-to-end
 # Runs the real actions in this repository against a Google Drive folder that is kept only for tests, on Linux,
 # Windows and macOS. On Windows it also uses Drive paths written with backslashes.
 #
-# It runs on pull requests. Once this file is on the default branch, it can also be started by hand from the
-# Actions tab. It skips itself until two repository secrets exist:
+# It runs on pull requests. It can also be started by hand from the Actions tab, and Dependabot Build starts it after
+# it rebuilds dist/ on a Dependabot branch. It needs two secrets:
 #   E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON  the JSON key of a service account used only for tests
 #   E2E_GOOGLE_DRIVE_FOLDER_ID                   the ID of a Drive folder shared with that account, used only for tests
 #
 # The account must be allowed to move files to the trash. Give it access to the test folder and nothing else.
-# Pull requests from forks and from Dependabot cannot read the secrets, so the test is skipped for them.
+# Runs started by Dependabot read Dependabot secrets instead of Actions secrets, so both secrets must exist in both
+# places (Settings > Secrets and variables > Actions, and > Dependabot). If they are missing, the run fails, so a
+# green check always means the test really ran. Pull requests from forks can never read secrets, so for those the
+# test is skipped with a warning.
 #
 # Each operating system works inside its own subfolder and moves that subfolder to the trash when it ends.
 # Five steps are meant to fail, and show as failed in the run. The "Check" steps after them decide the result.
@@ -33,12 +36,16 @@ jobs:
         env:
           CREDENTIALS: ${{ secrets.E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON }}
           FOLDER_ID: ${{ secrets.E2E_GOOGLE_DRIVE_FOLDER_ID }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           if [ -n "$CREDENTIALS" ] && [ -n "$FOLDER_ID" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ] && [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
             echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::End-to-end test skipped: the secrets E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON and E2E_GOOGLE_DRIVE_FOLDER_ID are not available to this run."
+            echo "::warning::End-to-end test skipped: pull requests from forks cannot read the test secrets."
+          else
+            echo "::error::The secrets E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON and E2E_GOOGLE_DRIVE_FOLDER_ID are not available to this run. Both must exist as Actions secrets, and as Dependabot secrets for runs started by Dependabot."
+            exit 1
           fi
 
   e2e:
@@ -61,7 +68,7 @@ jobs:
       # The three operating systems run at the same time, so each needs a folder of its own.
       RUN_FOLDER: e2e-run-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       # create-folder
 
