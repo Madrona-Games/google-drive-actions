@@ -3,8 +3,10 @@ name: Dependabot Build
 # Dependabot updates package.json and package-lock.json, but not dist/, which is what the actions run. This rebuilds
 # dist/ on Dependabot's branches and commits it when it changed.
 #
-# A commit pushed with GITHUB_TOKEN does not start other workflows, so CI is started on the new commit explicitly.
-# When dist/ is unchanged there is nothing to commit, and CI has already run on Dependabot's own commit.
+# A commit pushed with GITHUB_TOKEN does not start other workflows, so CI and the end-to-end test are started on the
+# new commit explicitly. That way the end-to-end test also runs against the rebuilt dist/, not only against
+# Dependabot's commit, which still has the old one. When dist/ is unchanged there is nothing to commit, and both have
+# already run on Dependabot's own commit.
 
 on:
   push:
@@ -45,8 +47,10 @@ jobs:
           git push
           echo "pushed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Run CI on the new commit
+      - name: Run CI and the end-to-end test on the new commit
         if: steps.commit.outputs.pushed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci.yml --ref "$GITHUB_REF_NAME"
+        run: |
+          gh workflow run ci.yml --ref "$GITHUB_REF_NAME"
+          gh workflow run e2e.yml --ref "$GITHUB_REF_NAME"

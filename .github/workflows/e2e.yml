@@ -3,7 +3,8 @@ name: End-to-end
 # Runs the real actions in this repository against a Google Drive folder that is kept only for tests, on Linux,
 # Windows and macOS. On Windows it also uses Drive paths written with backslashes.
 #
-# It runs on pull requests, and can also be started by hand from the Actions tab. It needs two secrets:
+# It runs on pull requests. It can also be started by hand from the Actions tab, and Dependabot Build starts it after
+# it rebuilds dist/ on a Dependabot branch. It needs two secrets:
 #   E2E_GOOGLE_SERVICE_ACCOUNT_CREDENTIALS_JSON  the JSON key of a service account used only for tests
 #   E2E_GOOGLE_DRIVE_FOLDER_ID                   the ID of a Drive folder shared with that account, used only for tests
 #
