@@ -1,9 +1,14 @@
 version: 2
+
+# cooldown: Dependabot proposes a new version only once it has been published for 3 days, so a bad release has time
+# to be found and pulled first. It matches min-release-age in .npmrc. Security updates are not delayed.
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       actions-minor:
         update-types:
@@ -14,6 +19,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       npm-development:
         dependency-type: development

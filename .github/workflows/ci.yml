@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+  # Started by the Dependabot Build workflow after it commits a rebuilt dist/.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,7 +16,7 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: volta-cli/action@v5
 
@@ -39,7 +41,7 @@ jobs:
         # On Windows this is Git Bash. It puts Git's own tools, such as the gzip that Git's tar uses, on the PATH.
         shell: bash
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - uses: volta-cli/action@v5
 

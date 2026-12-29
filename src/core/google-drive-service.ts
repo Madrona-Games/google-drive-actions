@@ -5,6 +5,27 @@ import { pipeline } from 'node:stream/promises';
 import * as core from '@actions/core';
 import path from 'node:path';
 
+interface ServiceAccountKey {
+  type?: string;
+  client_email: string;
+  private_key: string;
+}
+
+function isServiceAccountKey(value: unknown): value is ServiceAccountKey {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const key = value as Record<string, unknown>;
+
+  return (
+    (key['type'] === undefined || key['type'] === 'service_account') &&
+    typeof key['client_email'] === 'string' &&
+    key['client_email'] !== '' &&
+    typeof key['private_key'] === 'string' &&
+    key['private_key'] !== ''
+  );
+}
+
 // Escapes a value for use between single quotes in a Drive search query.
 function escapeQueryValue(value: string): string {
   return value.replaceAll('\\', '\\\\').replaceAll("'", String.raw`\'`);
@@ -15,10 +36,18 @@ export class GoogleDriveService {
   private drive?: drive_v3.Drive;
 
   async authenticate(credentialJson: string): Promise<void> {
-    const key = JSON.parse(credentialJson);
+    const key: unknown = JSON.parse(credentialJson);
+    if (!isServiceAccountKey(key)) {
+      throw new Error(
+        'google-service-account-credentials-json must be a service account key, with client_email and private_key',
+      );
+    }
 
-    const serviceAuth = new auth.GoogleAuth({
-      credentials: key,
+    // Signs in as the service account directly. Passing the key to GoogleAuth as `credentials` is deprecated: it would
+    // also accept other kinds of credential configuration.
+    const serviceAuth = new auth.JWT({
+      email: key.client_email,
+      key: key.private_key,
       scopes: ['https://www.googleapis.com/auth/drive'],
     });
 

@@ -51,7 +51,11 @@ export async function listTree(listChildren, rootFolderId, folderPath) {
 function driveChildrenLister(credentials) {
   const client = createDriveClient({
     version: 'v3',
-    auth: new auth.GoogleAuth({ credentials, scopes: ['https://www.googleapis.com/auth/drive'] }),
+    auth: new auth.JWT({
+      email: credentials.client_email,
+      key: credentials.private_key,
+      scopes: ['https://www.googleapis.com/auth/drive'],
+    }),
   });
 
   return async (folderId) => {
